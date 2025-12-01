@@ -15,7 +15,7 @@ classifiers = [
 requires-python = ">=3.13"
 dependencies = [
     "stac-fastapi.types~=6.0.0",
-    "stac-fastapi.api~=6.0.0",
+    "stac-fastapi.api~=6.1.1",
     "stac-fastapi.extensions~=6.0.0",
     "stac-fastapi-opensearch~=6.7.1"
     ]
