@@ -20,11 +20,21 @@ from .types import Item
 
 logger = logging.getLogger(__name__)
 
+# Protected constants for the datetime property field
+DatabaseLogic.COLLECTION_FIELD = "ops:Provenance/ops:parent_collection_identifier"
+DatabaseLogic.GEOMETRY_FIELD = "bbox_polygon"
+DatabaseLogic.PROPERTIES_DATETIME_FIELD = "properties.datetime"  # not used ?
+DatabaseLogic.PROPERTIES_START_DATETIME_FIELD = "pds:Time_Coordinates/pds:start_date_time"
+DatabaseLogic.PROPERTIES_END_DATETIME_FIELD = "pds:Time_Coordinates/pds:stop_date_time"
+
+
+
 class PDSDatabaseLogic(DatabaseLogic):
     """Database logic."""
 
     PRODUCT_INDEX_NAME = "registry"
     DEFAULT_SORT = "ops:Harvest_Info/ops:harvest_date_time"
+
 
     def __init__(self):
         super().__init__()
@@ -193,12 +203,12 @@ class PDSDatabaseLogic(DatabaseLogic):
         """Execute a search query with limit and other optional parameters.
 
         Args:
-            search (Search): The search query to be executed.
+            search (Search): The search query to be executed. Not implemented.
             limit (int): The maximum number of results to be returned.
             token (Optional[str]): The token used to return the next set of results.
             sort (Optional[Dict[str, Dict[str, str]]]): Specifies how the results should be sorted.
             collection_ids (Optional[List[str]]): The collection ids to search.
-            datetime_search (Dict[str, Optional[str]]): Datetime range used for index selection.
+            datetime_search (Dict[str, Optional[str]]): Datetime range used for index selection. Not implemented
             ignore_unavailable (bool, optional): Whether to ignore unavailable collections. Defaults to True.
 
         Returns:
@@ -213,7 +223,7 @@ class PDSDatabaseLogic(DatabaseLogic):
             NotFoundError: If the collections specified in `collection_ids` do not exist.
         """
 
-        logger.info("Performing search in collecion's items")
+        logger.info("Performing search in collection's items")
 
         search_after = None
 
@@ -226,13 +236,16 @@ class PDSDatabaseLogic(DatabaseLogic):
 
         search_body["sort"] = sort if sort else self.DEFAULT_SORT
 
-        filters = [{"term": {"product_class": "Product_Observational"}}]
+        query = search.query.to_dict() if search.query else None
+        if query:
+           search_body["query"] = query
 
-        if collection_ids:
-            filters.append({"terms": {"ops:Provenance/ops:parent_collection_identifier": collection_ids}})
-
-
-        search_body["query"] = {"bool": {"filter": filters}}
+        # we preserve any existing bool query and just add a filter for product_class
+        bool_query = search_body.get("query", {}).get("bool", {})
+        filters = bool_query.get("filter", [])
+        filters.append({"term": {"product_class": "Product_Observational"}})
+        bool_query["filter"] = filters
+        search_body["query"] = {"bool": bool_query}
 
         max_result_window = MAX_LIMIT
         size_limit = min(limit + 1, MAX_LIMIT)
@@ -388,3 +401,23 @@ class PDSDatabaseLogic(DatabaseLogic):
     ) -> None:
         """Delete a collection from the database."""
         raise NotImplementedError()
+
+    @staticmethod
+    def apply_free_text_filter(search: Search, free_text_queries: Optional[List[str]]):
+        """Create a free text query for OpenSearch queries.
+
+        This method delegates to the shared implementation in apply_free_text_filter_shared.
+
+        Args:
+            search (Search): The search object to apply the query to.
+            free_text_queries (Optional[List[str]]): A list of text strings to search for in the properties.
+
+        Returns:
+            Search: The search object with the free text query applied, or the original search
+                object if no free_text_queries were provided.
+
+                WORK IN PROGRESS: FOR NOW IT DOES NOTHING
+        """
+        return search
+
+

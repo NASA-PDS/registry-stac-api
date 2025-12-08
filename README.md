@@ -1,50 +1,74 @@
-# PDS Template Repository for Python
+# PDS STAC server
 
-This is the template repository for PDS's Python projects.
+This is a STAC server for the Planetary Data System (PDS) that implements the SpatioTemporal Asset Catalog (STAC) specification.
+It provides a standardized way to catalog and access geospatial data products within the PDS Registry.
 
-This repository aims at being a base for new python repositories used in PDS. It guides developers to ease the initialization of a project and recommends preferred options to standardize developments and ease maintenance. Simply click the <kbd>Use this template</kbd> button ↑ (or use [this hyperlink](https://github.com/NASA-PDS/pds-template-repo-python/generate)).
+
+## 🏃 Developers Getting Started
+
+### Pre-requisites
+
+#### The PDS Registry with geo_shape support
+
+Build a docker image of registry-loader with the regular flat harvest and registry-manager built from branch `geo_shape`.
+
+From the registry repository, branch `add_geo_shape`, start the docker compose script:
+
+    docker compose --profile=int-registry-batch-loader up
+
+Validate that the registry is running at `https://elasticsearch:9200/geo-registry/_search?size=100` (admin/admin)
+
+You should see in this JSON output 2 fields populated fields `bbox_polygon` used to test the development of the STAC server.
+
+#### Python
+
+Install Python 3.13 or higher.
 
 
-## 🏃 Getting Started With This Template
 
-See our wiki page for more info on setting up your new repo. You can remove this section once you have completed the necessary start-up steps.
+### Starting the STAC server in debug mode
 
-https://github.com/NASA-PDS/nasa-pds.github.io/wiki/Git-and-Github-Guide#creating-a-new-repo
+Clone the current repository.
 
-**👉 Important!** You must assign the teams as mentioned on the wiki page above! At a minimum, these are:
+Install the dependencies in a virtual environment:
 
-| Team                                | Permission |
-| ----------------------------------- | ---------- |
-| `@NASA-PDS/pds-software-committers` | `write`    |
-| `@NASA-PDS/pds-software-pmc`        | `admin`    |
-| `@NASA-PDS/pds-operations`          | `admin`    |
+    pip install -e `.[dev]`
 
----
+Start the server:
 
-# My Project
+    uvicorn pds_stac_server.main:app --reload --host
 
-This is the XYZ that does this, that, and the other thing for the Planetary Data System.
+### Update the STAC server
 
-Please visit our website at: https://nasa-pds.github.io/pds-my-project
+As needed
 
-It has useful information for developers and end-users.
+### Test
 
-## Prerequisites
+#### STAC validator
 
-Include any system-wide requirements (`brew install`, `apt-get install`, `yum install`, …) **Python 3** should be used regardless as [Python 2 reached end-of-life on January 1st, 2020](https://pythonclock.org/).
+Run `/Users/loubrieu/PycharmProjects/registry-stac-api/tests/pds/registry/stac/pds_stac_validator.py`
 
+Note that the tested output do not validate but this test is a good starting point to identify issues with the STAC output.
+/Users/loubrieu/PycharmProjects/registry-stac-api/tests/pds/registry/stac/pds_stac_validator.py
+
+#### POSTMAN
+
+A collection of POSTMAN tests is available in the `tests/postman` directory. You can import this collection into POSTMAN to run various tests against the STAC server.
+
+(to be completed, only available locally on my laptop for now)
+
+#### STAC Browser
+
+You can use the STAC Browser to interactively explore and test the STAC server.
+
+Clone the STAC Browser repository and start the server with the following command:
+    
+    npm start -- --open --catalogUrl="http://0.0.0.0:8000"
 
 ## User Quickstart
 
-Install with:
 
-    pip install my_pds_module
-
-If possible, make it so that your program works out of the box without any additional configuration—but see the [Configuration](###configuration) section for details.
-
-To execute, run:
-
-    (put your run commands here)
+TO BE COMPLETED
 
 
 ## Code of Conduct
