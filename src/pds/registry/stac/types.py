@@ -1,7 +1,7 @@
-from stac_pydantic.version import STAC_VERSION
-from stac_fastapi.types import stac as stac_types
+"""STAC Object models for PDS Registry."""
 
-# TODO review the design as the object approach does not make a lot of sense here
+from stac_pydantic.version import STAC_VERSION
+
 
 class STACObject:
     """Base STAC Object model for PDS Registry."""
@@ -9,6 +9,7 @@ class STACObject:
     MAIN_API_BASE_URL = "http://pds.nasa.gov/api/search/1/"
 
     def __init__(self, source: dict, ancillary: dict = None):
+        """Initialize STAC Object from source dictionary."""
         self.stac_vervion = STAC_VERSION
         self.licence = "CC0-1.0"
         self.id = source.get("lidvid")
@@ -23,9 +24,13 @@ class STACObject:
         self.keywords = keywords
 
         main_api_prefix = STACObject.MAIN_API_BASE_URL + "products/"
-        self.investigation = main_api_prefix + source.get("ref_lid_investigation")[0] if "ref_lid_investigation" in source else None
+        self.investigation = (
+            main_api_prefix + source.get("ref_lid_investigation")[0] if "ref_lid_investigation" in source else None
+        )
         self.platform = main_api_prefix + source.get("ref_lid_platform")[0] if "ref_lid_platform" in source else None
-        self.instrument = main_api_prefix + source.get("ref_lid_instrument")[0] if "ref_lid_instrument" in source else None
+        self.instrument = (
+            main_api_prefix + source.get("ref_lid_instrument")[0] if "ref_lid_instrument" in source else None
+        )
 
         providers = []
         discipline_node = {}
@@ -40,10 +45,11 @@ class STACObject:
         if "pds:Time_Coordinates/pds:start_date_time" in source or "pds:Time_Coordinates/pds:stop_date_time" in source:
             self.temporal_interval = [
                 source.get("pds:Time_Coordinates/pds:start_date_time", [None])[0],
-                source.get("pds:Time_Coordinates/pds:stop_date_time", [None])[0]
+                source.get("pds:Time_Coordinates/pds:stop_date_time", [None])[0],
             ]
 
     def to_stac(self):
+        """Convert to STAC dictionary."""
         return dict(
             stac_version=self.stac_vervion,
             license=self.licence,
@@ -55,10 +61,12 @@ class Collection(STACObject):
     """STAC Collection model for PDS Registry."""
 
     def __init__(self, source: dict, ancillary: dict = None):
+        """Initialize STAC Collection from source dictionary."""
         super().__init__(source)
         self.bbox = ancillary["bbox"]
 
     def to_stac(self):
+        """Convert to STAC Collection dictionary."""
         collection = super().to_stac()
         collection["type"] = "Collection"
         if self.title:
@@ -72,21 +80,17 @@ class Collection(STACObject):
 
         collection["providers"] = self.providers
         collection["extent"] = {
-            "spatial": {
-                "bbox": self.bbox
-            },
-            "temporal": {
-                "interval": [self.temporal_interval]
-            }
+            "spatial": {"bbox": self.bbox},
+            "temporal": {"interval": [self.temporal_interval]},
         }
         return collection
-
 
 
 class Item(STACObject):
     """STAC Item model for PDS Registry."""
 
     def __init__(self, source: dict, ancillary: dict = None):
+        """Initialize STAC Item from source dictionary."""
         super().__init__(source)
         self.type = "Collection"
         self.collection = source.get("ops:Provenance/ops:parent_collection_identifier", [None])[0]
@@ -115,8 +119,8 @@ class Item(STACObject):
                 }
             self.assets = assets
 
-
     def to_stac(self):
+        """Convert to STAC Item dictionary."""
         item = super().to_stac()
         item["type"] = "Feature"
         item["collection"] = self.collection
@@ -126,7 +130,6 @@ class Item(STACObject):
         item["bbox"] = self.bbox
 
         item["assets"] = self.assets
-
 
         if self.title:
             item["title"] = self.title
@@ -148,7 +151,7 @@ class Item(STACObject):
 
             if self.temporal_interval[1]:
                 properties["end_datetime"] = self.temporal_interval[1]
-                if not "datetime" in properties:
+                if "datetime" not in properties:
                     properties["datetime"] = self.temporal_interval[1]
 
         if properties:

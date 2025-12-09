@@ -42,14 +42,14 @@ Start the server:
 
 As needed
 
-### Test
+### Tests
 
 #### STAC validator
 
-Run `/Users/loubrieu/PycharmProjects/registry-stac-api/tests/pds/registry/stac/pds_stac_validator.py`
+Run `./tests/pds/registry/stac/pds_stac_validator.py`
 
 Note that the tested output do not validate but this test is a good starting point to identify issues with the STAC output.
-/Users/loubrieu/PycharmProjects/registry-stac-api/tests/pds/registry/stac/pds_stac_validator.py
+
 
 #### POSTMAN
 
@@ -62,7 +62,7 @@ A collection of POSTMAN tests is available in the `tests/postman` directory. You
 You can use the STAC Browser to interactively explore and test the STAC server.
 
 Clone the STAC Browser repository and start the server with the following command:
-    
+
     npm start -- --open --catalogUrl="http://0.0.0.0:8000"
 
 ## User Quickstart

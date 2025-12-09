@@ -1,11 +1,12 @@
-import os
-from fastapi import FastAPI
-from stac_fastapi.api.app import StacApi
-from stac_fastapi.opensearch.config import OpensearchSettings
-from stac_fastapi.core.core import CoreClient
+"""PDS Registry STAC API application."""
 
+import os
+
+from fastapi import FastAPI
 from pds.registry.stac.database_logic import PDSDatabaseLogic
-from pds.registry.stac.PDSClient import PDSClient
+from stac_fastapi.api.app import StacApi
+from stac_fastapi.core.core import CoreClient
+from stac_fastapi.opensearch.config import OpensearchSettings
 
 # Create the FastAPI app
 app = FastAPI(title="PDS Registry STAC API")
@@ -18,10 +19,7 @@ settings.stac_fastapi_title = "PDS Registry STAC API"
 settings.stac_fastapi_description = "STAC API for the PDS Registry"
 
 # Mount the STAC API
-api = StacApi(
-    client=client,
-    settings=settings
-)
+api = StacApi(client=client, settings=settings)
 app = api.app
 app.root_path = os.getenv("STAC_FASTAPI_ROOT_PATH", "")
 

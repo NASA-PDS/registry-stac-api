@@ -1,19 +1,23 @@
+"""Database logic for PDS STAC API using OpenSearch backend."""
+
 import asyncio
 import logging
-import orjson
-from functools import partial
 from base64 import urlsafe_b64decode
 from base64 import urlsafe_b64encode
-from typing import Any, Dict, List, Iterable, Optional, Tuple
+from typing import Any
+from typing import Dict
+from typing import Iterable
+from typing import List
+from typing import Optional
+from typing import Tuple
 
-
-from stac_pydantic.shared import BBox
-
+import orjson
+from opensearchpy import exceptions
+from opensearchpy.helpers.search import Search
 from stac_fastapi.core.utilities import MAX_LIMIT
 from stac_fastapi.opensearch.database_logic import DatabaseLogic
 from stac_fastapi.types.errors import NotFoundError
-from opensearchpy.helpers.search import Search
-from opensearchpy import exceptions
+from stac_pydantic.shared import BBox
 
 from .types import Collection
 from .types import Item
@@ -28,46 +32,47 @@ DatabaseLogic.PROPERTIES_START_DATETIME_FIELD = "pds:Time_Coordinates/pds:start_
 DatabaseLogic.PROPERTIES_END_DATETIME_FIELD = "pds:Time_Coordinates/pds:stop_date_time"
 
 
-
 class PDSDatabaseLogic(DatabaseLogic):
     """Database logic."""
 
     PRODUCT_INDEX_NAME = "registry"
     DEFAULT_SORT = "ops:Harvest_Info/ops:harvest_date_time"
 
-
     def __init__(self):
+        """Initialize the database logic."""
         super().__init__()
         self.__found_collections_cache: Optional[Dict[str, dict]] = self.__get_all_collection_ids()
 
     def get_all_catalog_ids(self) -> list[str]:
         """Get all catalog ids from the database.
 
-            Get the list of catalogs fron the targets of products with bounding coordinates
+        Draft for now as the main STAC API does not use catalogs yet.
 
-            POST registry/_search
-            {
-              "size": 0,
-              "query": {
-                "bool": {
-                  "filter": [
-                    {
-                      "exists": {
-                        "field": "cart:Bounding_Coordinates/cart:east_bounding_coordinate"
-                      }
-                    }
-                  ]
-                }
-              },
-              "aggs": {
-                "unique_targets": {
-                  "terms": {
-                    "field": "pds:Target_Identification/pds:name",
-                    "size": 1000
+        Get the list of catalogs fron the targets of products with bounding coordinates
+
+        POST registry/_search
+        {
+          "size": 0,
+          "query": {
+            "bool": {
+              "filter": [
+                {
+                  "exists": {
+                    "field": "cart:Bounding_Coordinates/cart:east_bounding_coordinate"
                   }
                 }
+              ]
+            }
+          },
+          "aggs": {
+            "unique_targets": {
+              "terms": {
+                "field": "pds:Target_Identification/pds:name",
+                "size": 1000
               }
             }
+          }
+        }
 
 
         """
@@ -84,7 +89,9 @@ class PDSDatabaseLogic(DatabaseLogic):
         #     }
         # }
         # response = self.client.search(index=self.index_name, body=query)
-        # catalog_buckets = response.get("aggregations", {}).get("unique_catalogs", {}).get("buckets", [])
+        # catalog_buckets = response.get("aggregations", {})
+        # .get("unique_catalogs", {})
+        # .get("buckets", [])
         # catalog_ids = [bucket["key"] for bucket in catalog_buckets]
         # return catalog_ids
 
@@ -96,26 +103,26 @@ class PDSDatabaseLogic(DatabaseLogic):
         search = search.extra(size=0)  # No hits, only aggs
         # TODO see what to do when west is greater than east (crossing the antimeridian)
         search.aggs.bucket(
-                "unique_parent_collections",
-                "terms",
-                field="ops:Provenance/ops:parent_collection_identifier",
-                size=1000,
+            "unique_parent_collections",
+            "terms",
+            field="ops:Provenance/ops:parent_collection_identifier",
+            size=1000,
         ).metric(
             "max_east_bound",
             "max",
-            field="cart:Bounding_Coordinates/cart:east_bounding_coordinate"
+            field="cart:Bounding_Coordinates/cart:east_bounding_coordinate",
         ).metric(
             "min_west_bound",
             "min",
-            field="cart:Bounding_Coordinates/cart:west_bounding_coordinate"
+            field="cart:Bounding_Coordinates/cart:west_bounding_coordinate",
         ).metric(
-           "max_north_bound",
-           "max",
-           field="cart:Bounding_Coordinates/cart:north_bounding_coordinate"
+            "max_north_bound",
+            "max",
+            field="cart:Bounding_Coordinates/cart:north_bounding_coordinate",
         ).metric(
-           "min_south_bound",
-           "min",
-           field="cart:Bounding_Coordinates/cart:south_bounding_coordinate"
+            "min_south_bound",
+            "min",
+            field="cart:Bounding_Coordinates/cart:south_bounding_coordinate",
         )
 
         search = search.using(self.sync_client)
@@ -125,35 +132,39 @@ class PDSDatabaseLogic(DatabaseLogic):
 
         def bucket_to_collection(bucket):
             return {
-                "bbox": [[
-                    bucket["min_west_bound"]["value"],
-                    bucket["max_east_bound"]["value"],
-                    bucket["min_south_bound"]["value"],
-                    bucket["max_north_bound"]["value"],
-                ]]
+                "bbox": [
+                    [
+                        bucket["min_west_bound"]["value"],
+                        bucket["max_east_bound"]["value"],
+                        bucket["min_south_bound"]["value"],
+                        bucket["max_north_bound"]["value"],
+                    ]
+                ]
             }
 
-        collections = {bucket["key"]:bucket_to_collection(bucket) for bucket in response_dict["aggregations"]["unique_parent_collections"]["buckets"]}
+        collections = {
+            bucket["key"]: bucket_to_collection(bucket)
+            for bucket in response_dict["aggregations"]["unique_parent_collections"]["buckets"]
+        }
         return collections
 
     async def get_all_collections(
-            self,
-            token: Optional[str],
-            limit: int,
-            request: Any = None,
-            sort: Optional[List[Dict[str, Any]]] = None,
-            bbox: Optional[BBox] = None,
-            q: Optional[List[str]] = None,
-            filter: Optional[Dict[str, Any]] = None,
-            query: Optional[Dict[str, Dict[str, Any]]] = None,
-            datetime: Optional[str] = None,
+        self,
+        token: Optional[str],
+        limit: int,
+        request: Any = None,
+        sort: Optional[List[Dict[str, Any]]] = None,
+        bbox: Optional[BBox] = None,
+        q: Optional[List[str]] = None,
+        filter: Optional[Dict[str, Any]] = None,
+        query: Optional[Dict[str, Dict[str, Any]]] = None,
+        datetime: Optional[str] = None,
     ) -> Tuple[List[Dict[str, Any]], Optional[str], Optional[int]]:
         """Retrieve a list of collections from the database, supporting pagination.
 
         All the arguments are currently ignored none of them are implemented.
         The number of collections returned is small enough to not require any of the filters.
         """
-
         search = Search(index=self.PRODUCT_INDEX_NAME)
         search = search.query("ids", values=list(self.__found_collections_cache.keys()))
         search = search.using(self.sync_client)
@@ -165,7 +176,7 @@ class PDSDatabaseLogic(DatabaseLogic):
         for hit in response_dict["hits"]["hits"]:
             collection = Collection(
                 hit["_source"],
-                ancillary=self.__found_collections_cache.get(hit["_id"], None)
+                ancillary=self.__found_collections_cache.get(hit["_id"], None),
             ).to_stac()
             collections.append(collection)
 
@@ -173,11 +184,8 @@ class PDSDatabaseLogic(DatabaseLogic):
 
     async def find_collection(self, collection_id: str) -> Dict:
         """Find a collection in the database."""
-
         try:
-            collection = await self.client.get(
-                index=self.PRODUCT_INDEX_NAME, id=collection_id
-            )
+            collection = await self.client.get(index=self.PRODUCT_INDEX_NAME, id=collection_id)
         except exceptions.NotFoundError:
             raise NotFoundError(f"Collection {collection_id} not found")
 
@@ -186,29 +194,28 @@ class PDSDatabaseLogic(DatabaseLogic):
 
         return Collection(
             collection["_source"],
-            ancillary=self.__found_collections_cache.get(collection["_id"], None)
+            ancillary=self.__found_collections_cache.get(collection["_id"], None),
         ).to_stac()
 
-
     async def execute_search(
-            self,
-            search: Search,
-            limit: int,
-            token: Optional[str],
-            sort: Optional[Dict[str, Dict[str, str]]],
-            collection_ids: Optional[List[str]],
-            datetime_search: Dict[str, Optional[str]],
-            ignore_unavailable: bool = True,
+        self,
+        search: Search,
+        limit: int,
+        token: Optional[str],
+        sort: Optional[Dict[str, Dict[str, str]]],
+        collection_ids: Optional[List[str]],
+        datetime_search: Dict[str, Optional[str]],
+        ignore_unavailable: bool = True,
     ) -> Tuple[Iterable[Dict[str, Any]], Optional[int], Optional[str]]:
         """Execute a search query with limit and other optional parameters.
 
         Args:
-            search (Search): The search query to be executed. Not implemented.
+            search (Search): The search query to be executed.
             limit (int): The maximum number of results to be returned.
             token (Optional[str]): The token used to return the next set of results.
             sort (Optional[Dict[str, Dict[str, str]]]): Specifies how the results should be sorted.
             collection_ids (Optional[List[str]]): The collection ids to search.
-            datetime_search (Dict[str, Optional[str]]): Datetime range used for index selection. Not implemented
+            datetime_search (Dict[str, Optional[str]]): TODO Datetime range used for index selection.
             ignore_unavailable (bool, optional): Whether to ignore unavailable collections. Defaults to True.
 
         Returns:
@@ -222,7 +229,6 @@ class PDSDatabaseLogic(DatabaseLogic):
         Raises:
             NotFoundError: If the collections specified in `collection_ids` do not exist.
         """
-
         logger.info("Performing search in collection's items")
 
         search_after = None
@@ -238,7 +244,7 @@ class PDSDatabaseLogic(DatabaseLogic):
 
         query = search.query.to_dict() if search.query else None
         if query:
-           search_body["query"] = query
+            search_body["query"] = query
 
         # we preserve any existing bool query and just add a filter for product_class
         bool_query = search_body.get("query", {}).get("bool", {})
@@ -280,11 +286,7 @@ class PDSDatabaseLogic(DatabaseLogic):
             if hits and (sort_array := hits[limit - 1].get("sort")):
                 next_token = urlsafe_b64encode(orjson.dumps(sort_array)).decode()
 
-        matched = (
-            es_response["hits"]["total"]["value"]
-            if es_response["hits"]["total"]["relation"] == "eq"
-            else None
-        )
+        matched = es_response["hits"]["total"]["value"] if es_response["hits"]["total"]["relation"] == "eq" else None
         if count_task.done():
             try:
                 matched = count_task.result().get("count")
@@ -292,7 +294,6 @@ class PDSDatabaseLogic(DatabaseLogic):
                 logger.error(f"Count task failed: {e}")
 
         return items, matched, next_token
-
 
     async def get_one_item(self, collection_id: str, item_id: str) -> Dict:
         """Retrieve a single item from the database."""
@@ -305,28 +306,23 @@ class PDSDatabaseLogic(DatabaseLogic):
                 },
             )
             if response["hits"]["total"]["value"] == 0:
-                raise NotFoundError(
-                    f"Item {item_id} does not exist inside Collection {collection_id}"
-                )
+                raise NotFoundError(f"Item {item_id} does not exist inside Collection {collection_id}")
 
             candidate_item = response["hits"]["hits"][0]["_source"]
 
             if candidate_item.get("product_class") != "Product_Observational":
-                raise NotFoundError(
-                    f"Item {item_id} does not exist inside Collection {collection_id}"
-                )
+                raise NotFoundError(f"Item {item_id} does not exist inside Collection {collection_id}")
 
             collection_id_found = candidate_item.get("ops:Provenance/ops:parent_collection_identifier", [None])[0]
             if collection_id_found != collection_id:
                 raise NotFoundError(
-                    f"Item {item_id} does not exist inside Collection {collection_id} but was found in collection {collection_id_found}"
+                    f"Item {item_id} does not exist inside Collection {collection_id} "
+                    f"but was found in collection {collection_id_found}"
                 )
 
             return Item(response["hits"]["hits"][0]["_source"]).to_stac()
         except exceptions.NotFoundError:
-            raise NotFoundError(
-                f"Item {item_id} does not exist inside Collection {collection_id}"
-            )
+            raise NotFoundError(f"Item {item_id} does not exist inside Collection {collection_id}")
 
     async def get_items_unique_values(
         self, collection_id: str, field_names: Iterable[str], *, limit: int = ...
@@ -361,9 +357,7 @@ class PDSDatabaseLogic(DatabaseLogic):
         """Patch a item in the database follows RF6902."""
         raise NotImplementedError()
 
-    async def delete_item(
-        self, item_id: str, collection_id: str, refresh: bool = False
-    ) -> None:
+    async def delete_item(self, item_id: str, collection_id: str, refresh: bool = False) -> None:
         """Delete an item from the database."""
         raise NotImplementedError()
 
@@ -396,9 +390,7 @@ class PDSDatabaseLogic(DatabaseLogic):
         """Patch a collection in the database follows RF6902."""
         raise NotImplementedError()
 
-    async def delete_collection(
-        self, collection_id: str, refresh: bool = False
-    ) -> None:
+    async def delete_collection(self, collection_id: str, refresh: bool = False) -> None:
         """Delete a collection from the database."""
         raise NotImplementedError()
 
@@ -419,5 +411,3 @@ class PDSDatabaseLogic(DatabaseLogic):
                 WORK IN PROGRESS: FOR NOW IT DOES NOTHING
         """
         return search
-
-

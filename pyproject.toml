@@ -2,7 +2,7 @@
 name = "pds.registry.stac"
 version = "0.1.0"
 description = "A short description, about 100-120 characters, suitable for search summaries"
-authors = [{name = "PDS", email = "pds_operator@jpl.nasa.gov"}]
+authors = [{name = "PDS", email = "pds_operator@jpl.nasa.gov"}] # pragma: allowlist secret
 license = {text = "apache-2.0"}
 keywords = ["pds", "planetary data", "various", "other", "keywords"]
 readme = "README.md"
